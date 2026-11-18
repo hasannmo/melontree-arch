@@ -162,7 +162,8 @@ for i = 1, 10 do
     local key = i % 10
     hl.bind("SUPER + " .. key, hl.dsp.focus({ workspace = i }))
     hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
-    end
+    hl.bind("SUPER + ALT + " .. key, hl.dsp.exec_cmd("/home/melontree/.config/hypr/scripts/move-all-workspace-windows.sh " .. i))
+end
 
     -- Move/resize with mouse
     hl.bind("SUPER + mouse:272", hl.dsp.window.drag(),   { mouse = true })

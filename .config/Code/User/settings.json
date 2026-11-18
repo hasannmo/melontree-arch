@@ -35,6 +35,7 @@
     "editor.renderLineHighlight": "gutter",
     "editor.bracketPairColorization.enabled": true,
     "editor.guides.bracketPairs": "active",
+    "editor.guides.bracketPairsHorizontal": false,
     "editor.guides.indentation": true,
 
     // Minimal Activity Bar / Breadcrumbs

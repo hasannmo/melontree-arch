@@ -187,6 +187,30 @@
   border: none !important;
 }
 
+/* Zoom reset pill button in URL bar (Fix: white-on-white text) */
+#urlbar-zoom-button {
+  background-color: var(--ashen-charcoal-300) !important;
+  color: var(--ashen-ivory-400) !important;
+  border: 1px solid var(--ashen-charcoal-400) !important;
+  border-radius: 6px !important;
+  font-family: 'JetBrainsMono Nerd Font', 'JetBrains Mono', monospace !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  margin-inline: 6px !important;
+  padding: 2px 7px !important;
+}
+
+#urlbar-zoom-button:hover {
+  background-color: var(--ashen-steel-200) !important;
+  color: var(--ashen-ivory-400) !important;
+  border-color: var(--ashen-steel-300) !important;
+}
+
+#urlbar-zoom-button:active {
+  background-color: var(--ashen-vermilion-200) !important;
+  color: var(--ashen-ivory-400) !important;
+}
+
 /* ==========================================================================
    AUTOCOMPLETE RESULTS DROPDOWN (THEMED IN ASHEN REVERIE)
    ========================================================================== */
