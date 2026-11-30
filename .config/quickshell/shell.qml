@@ -10,6 +10,8 @@ ShellRoot {
 
   // User manual visibility override (controlled only via keybind SUPER + M)
   property bool userVisible: false
+  // Temporary notepad visibility (controlled via keybind SUPER + T)
+  property bool notepadVisible: false
 
   // IPC handler so Hyprland (SUPER + M) can toggle the widget
   IpcHandler {
@@ -25,6 +27,23 @@ ShellRoot {
 
     function hide(): void {
       shellRoot.userVisible = false
+    }
+  }
+
+  // IPC handler so Hyprland (SUPER + T) can toggle the temporary notepad
+  IpcHandler {
+    target: "notepadWidget"
+
+    function toggle(): void {
+      shellRoot.notepadVisible = !shellRoot.notepadVisible
+    }
+
+    function show(): void {
+      shellRoot.notepadVisible = true
+    }
+
+    function hide(): void {
+      shellRoot.notepadVisible = false
     }
   }
 
@@ -424,6 +443,251 @@ ShellRoot {
               if (pressed) {
                 cardWrapper.width = Math.max(320, startW + (mouse.x - startMouseX))
                 cardWrapper.height = Math.max(130, startH + (mouse.y - startMouseY))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // ==========================================
+  // FLOATING TEMPORARY NOTEPAD (ASHEN REVERIE)
+  // ==========================================
+  PanelWindow {
+    id: notepadWindow
+
+    anchors {
+      top: true
+      bottom: true
+      left: true
+      right: true
+    }
+    color: "transparent"
+
+    mask: Region {
+      item: notepadCardWrapper
+    }
+
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+    exclusionMode: ExclusionMode.Ignore
+    visible: shellRoot.notepadVisible
+
+    onVisibleChanged: {
+      if (visible) {
+        notepadInput.forceActiveFocus()
+      }
+    }
+
+    Item {
+      id: notepadCardWrapper
+      width: 440
+      height: 320
+      x: Math.round((notepadWindow.width - width) / 2)
+      y: Math.round((notepadWindow.height - height) / 2)
+
+      property bool copiedFeedback: false
+
+      Timer {
+        id: copiedTimer
+        interval: 1200
+        onTriggered: notepadCardWrapper.copiedFeedback = false
+      }
+
+      Rectangle {
+        anchors.fill: parent
+        color: "#E81B1A18" // Charcoal 100
+        border.color: "#3B3731" // Charcoal 300
+        border.width: 1
+        radius: 0
+
+        ColumnLayout {
+          anchors.fill: parent
+          anchors.margins: 12
+          spacing: 8
+
+          // Draggable Header Bar
+          Item {
+            Layout.fillWidth: true
+            height: 26
+
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.SizeAllCursor
+              drag.target: notepadCardWrapper
+              drag.minimumX: 0
+              drag.maximumX: notepadWindow.width - notepadCardWrapper.width
+              drag.minimumY: 0
+              drag.maximumY: notepadWindow.height - notepadCardWrapper.height
+            }
+
+            RowLayout {
+              anchors.fill: parent
+              spacing: 8
+
+              Text {
+                text: notepadInput.text.length + " chars"
+                color: "#A89C91" // Ivory 100
+                font.family: "JetBrainsMono Nerd Font"
+                font.pixelSize: 10
+              }
+
+              Item { Layout.fillWidth: true }
+
+              // Paste Button
+              Rectangle {
+                Layout.preferredWidth: pasteLabel.implicitWidth + 14
+                Layout.preferredHeight: 22
+                radius: 0
+                color: pasteMouse.containsMouse ? "#3B3731" : "#292724"
+                border.color: "#3B3731"
+                border.width: 1
+
+                Text {
+                  id: pasteLabel
+                  anchors.centerIn: parent
+                  text: "Paste"
+                  color: "#E0D8D0"
+                  font.family: "JetBrainsMono Nerd Font"
+                  font.pixelSize: 10
+                }
+
+                MouseArea {
+                  id: pasteMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    notepadInput.paste()
+                    notepadInput.forceActiveFocus()
+                  }
+                }
+              }
+
+              // Copy All Button
+              Rectangle {
+                Layout.preferredWidth: 58
+                Layout.preferredHeight: 22
+                radius: 0
+                color: notepadCardWrapper.copiedFeedback ? "#3F6265" : (copyMouse.containsMouse ? "#3B3731" : "#292724")
+                border.color: notepadCardWrapper.copiedFeedback ? "#62878A" : "#3B3731"
+                border.width: 1
+
+                Text {
+                  id: copyLabel
+                  anchors.centerIn: parent
+                  text: notepadCardWrapper.copiedFeedback ? "Copied!" : "Copy"
+                  color: "#F4EEE5"
+                  font.family: "JetBrainsMono Nerd Font"
+                  font.pixelSize: 10
+                }
+
+                MouseArea {
+                  id: copyMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    notepadInput.selectAll()
+                    notepadInput.copy()
+                    notepadInput.deselect()
+                    notepadCardWrapper.copiedFeedback = true
+                    copiedTimer.restart()
+                    notepadInput.forceActiveFocus()
+                  }
+                }
+              }
+
+              // Clear Button
+              Rectangle {
+                Layout.preferredWidth: clearLabel.implicitWidth + 14
+                Layout.preferredHeight: 22
+                radius: 0
+                color: clearMouse.containsMouse ? "#632B27" : "#292724"
+                border.color: clearMouse.containsMouse ? "#9E433B" : "#3B3731"
+                border.width: 1
+
+                Text {
+                  id: clearLabel
+                  anchors.centerIn: parent
+                  text: "Clear"
+                  color: "#E0D8D0"
+                  font.family: "JetBrainsMono Nerd Font"
+                  font.pixelSize: 10
+                }
+
+                MouseArea {
+                  id: clearMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    notepadInput.clear()
+                    notepadInput.forceActiveFocus()
+                  }
+                }
+              }
+
+              // Close Button
+              Rectangle {
+                width: 22
+                height: 22
+                radius: 0
+                color: closeMouse.containsMouse ? "#9E433B" : "transparent"
+
+                Text {
+                  anchors.centerIn: parent
+                  text: "✕"
+                  color: closeMouse.containsMouse ? "#F4EEE5" : "#A89C91"
+                  font.family: "JetBrainsMono Nerd Font"
+                  font.pixelSize: 11
+                }
+
+                MouseArea {
+                  id: closeMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: shellRoot.notepadVisible = false
+                }
+              }
+            }
+          }
+
+          // Text Editor Area
+          Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            color: "#292724" // Charcoal 200
+            border.color: notepadInput.activeFocus ? "#C85B4D" : "#3B3731"
+            border.width: 1
+            radius: 0
+            clip: true
+
+            Flickable {
+              id: notepadFlick
+              anchors.fill: parent
+              anchors.margins: 8
+              contentWidth: width
+              contentHeight: Math.max(height, notepadInput.implicitHeight)
+              clip: true
+
+              TextEdit {
+                id: notepadInput
+                width: notepadFlick.width
+                height: Math.max(notepadFlick.height, implicitHeight)
+                color: "#F4EEE5" // Ivory 400
+                selectionColor: "#9E433B" // Vermilion 200
+                selectedTextColor: "#F4EEE5"
+                font.family: "JetBrainsMono Nerd Font"
+                font.pixelSize: 12
+                wrapMode: TextEdit.Wrap
+                selectByMouse: true
+
+                Keys.onEscapePressed: {
+                  shellRoot.notepadVisible = false
+                }
               }
             }
           }

@@ -14,6 +14,18 @@ hl.monitor({
 })
 
 hl.window_rule({
+    name  = "suppress-maximize-events",
+    match = { class = ".*" },
+    suppress_event = "maximize",
+})
+
+hl.window_rule({
+    name  = "suppress-kitty-kate-fullscreen",
+    match = { class = "^(kitty|org\\.kde\\.kate)$" },
+    suppress_event = "fullscreen maximize",
+})
+
+hl.window_rule({
     match = { class = "^(com.gabm.satty)$" },
                float = true,
                size = "600 600",
@@ -133,6 +145,7 @@ hl.bind("SUPER + F", hl.dsp.exec_cmd(fileManager))
 hl.bind("SUPER + SHIFT + F", hl.dsp.exec_cmd("kitty -e yazi")) -- yazi is a TUI app, needs a terminal
 hl.bind("SUPER + B", hl.dsp.exec_cmd("firefox"))
 hl.bind("SUPER + M", hl.dsp.exec_cmd("qs ipc call musicWidget toggle"))
+hl.bind("SUPER + T", hl.dsp.exec_cmd("qs ipc call notepadWidget toggle"))
 hl.bind("SUPER + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind("SUPER + R", hl.dsp.exec_cmd(menu))
 hl.bind("SUPER + A", hl.dsp.exec_cmd("code"))

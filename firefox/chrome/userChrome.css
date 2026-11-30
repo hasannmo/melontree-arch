@@ -49,9 +49,15 @@
   --arrowpanel-border-color: var(--ashen-charcoal-300) !important;
 
   /* URL Bar Specific Variables */
-  --urlbar-box-bgcolor: var(--ashen-charcoal-200) !important;
-  --urlbar-box-focus-bgcolor: var(--ashen-charcoal-200) !important;
-  --urlbar-box-hover-bgcolor: var(--ashen-charcoal-300) !important;
+  --urlbar-box-bgcolor: var(--ashen-charcoal-300) !important;
+  --urlbar-box-focus-bgcolor: var(--ashen-charcoal-300) !important;
+  --urlbar-box-hover-bgcolor: var(--ashen-charcoal-400) !important;
+  --urlbar-box-background-color: var(--ashen-charcoal-300) !important;
+  --urlbar-box-background-color-focus: var(--ashen-charcoal-300) !important;
+  --urlbar-box-background-color-hover: var(--ashen-charcoal-400) !important;
+  --urlbar-box-background-color-active: var(--ashen-charcoal-400) !important;
+  --urlbar-box-text-color: var(--ashen-ivory-300) !important;
+  --urlbar-box-text-color-hover: var(--ashen-ivory-400) !important;
   --autocomplete-popup-highlight-background: var(--ashen-steel-100) !important;
 
   /* Force Firefox internal urlbar outline/border tokens to Charcoal */
@@ -178,16 +184,58 @@
   color: var(--ashen-charcoal-400) !important;
 }
 
-/* Search engine badge / one-offs container */
+/* Search engine badge / one-offs container / Searchmode switcher pill */
+#urlbar-search-mode-indicator,
+#urlbar[searchmode] #urlbar-search-mode-indicator,
+#urlbar[focused] > .urlbar-input-container > #urlbar-search-mode-indicator,
+#urlbar:not([focused]) > .urlbar-input-container > #urlbar-search-mode-indicator,
+#urlbar[searchmode] > .urlbar-input-container > #urlbar-search-mode-indicator,
+#urlbar-search-mode-indicator-title,
+#urlbar-search-mode-indicator-close,
+.searchmode-switcher,
+.searchmode-switcher-content,
+.searchmode-switcher-title,
 .search-one-offs,
-#urlbar-search-mode-indicator {
+#identity-box[pageproxystate="invalid"] > .identity-box-button,
+#identity-box[pageproxystate="invalid"],
+#identity-box[pageproxystate="invalid"] #identity-icon-box,
+#identity-box[pageproxystate="invalid"] #identity-icon,
+#identity-box[pageproxystate="invalid"] #urlbar-label-box {
   background-color: var(--ashen-charcoal-300) !important;
   color: var(--ashen-ivory-300) !important;
+  fill: var(--ashen-ivory-300) !important;
   border-radius: 6px !important;
   border: none !important;
 }
 
-/* Zoom reset pill button in URL bar (Fix: white-on-white text) */
+/* Explicitly strip the variant-a white linear-gradient from ::part(button) */
+.searchmode-switcher::part(button),
+.urlbar .searchmode-switcher::part(button),
+.urlbar[variant-a] .searchmode-switcher::part(button),
+#urlbar .searchmode-switcher::part(button),
+#urlbar[variant-a] .searchmode-switcher::part(button) {
+  background-color: var(--ashen-charcoal-300) !important;
+  background-image: none !important;
+  background: var(--ashen-charcoal-300) !important;
+  color: var(--ashen-ivory-300) !important;
+  box-shadow: none !important;
+  border-color: var(--ashen-charcoal-400) !important;
+}
+
+.searchmode-switcher:hover::part(button),
+.urlbar .searchmode-switcher:hover::part(button),
+.urlbar[variant-a] .searchmode-switcher:hover::part(button),
+#urlbar-search-mode-indicator:hover,
+#urlbar[searchmode] #urlbar-search-mode-indicator:hover,
+.searchmode-switcher:hover,
+#identity-box[pageproxystate="invalid"] > .identity-box-button:hover {
+  background-color: var(--ashen-charcoal-400) !important;
+  background-image: none !important;
+  background: var(--ashen-charcoal-400) !important;
+  color: var(--ashen-ivory-400) !important;
+}
+
+/* Zoom reset pill button in URL bar (Fix: white-on-white text & disable pulse animation) */
 #urlbar-zoom-button {
   background-color: var(--ashen-charcoal-300) !important;
   color: var(--ashen-ivory-400) !important;
@@ -198,6 +246,12 @@
   font-weight: 600 !important;
   margin-inline: 6px !important;
   padding: 2px 7px !important;
+  animation: none !important;
+  transition: none !important;
+}
+
+#urlbar-zoom-button[animate="true"] {
+  animation: none !important;
 }
 
 #urlbar-zoom-button:hover {
