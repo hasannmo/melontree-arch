@@ -488,11 +488,38 @@ ShellRoot {
       y: Math.round((notepadWindow.height - height) / 2)
 
       property bool copiedFeedback: false
+      property string imagePath: ""
+      property int imageRevision: 0
 
       Timer {
         id: copiedTimer
         interval: 1200
         onTriggered: notepadCardWrapper.copiedFeedback = false
+      }
+
+      Process {
+        id: pasteProc
+        command: [
+          "bash", "-c",
+          "types=$(wl-paste --list-types 2>/dev/null); if echo \"$types\" | grep -q '^image/png'; then wl-paste --type image/png > /tmp/quickshell-temppad.png && echo IMAGE; elif echo \"$types\" | grep -q '^image/'; then wl-paste > /tmp/quickshell-temppad.png && echo IMAGE; else echo TEXT; fi"
+        ]
+        stdout: SplitParser {
+          onRead: (line) => {
+            if (line.trim() === "IMAGE") {
+              notepadCardWrapper.imageRevision += 1
+              notepadCardWrapper.imagePath = "/tmp/quickshell-temppad.png"
+            } else if (line.trim() === "TEXT") {
+              notepadCardWrapper.imagePath = ""
+              notepadInput.paste()
+              notepadInput.forceActiveFocus()
+            }
+          }
+        }
+      }
+
+      Process {
+        id: copyImageProc
+        command: ["bash", "-c", "wl-copy --type image/png < /tmp/quickshell-temppad.png"]
       }
 
       Rectangle {
@@ -527,7 +554,9 @@ ShellRoot {
               spacing: 8
 
               Text {
-                text: notepadInput.text.length + " chars"
+                text: notepadCardWrapper.imagePath !== ""
+                  ? (notepadImage.implicitWidth > 0 ? (notepadImage.implicitWidth + "x" + notepadImage.implicitHeight) : "IMAGE")
+                  : (notepadInput.text.length + " chars")
                 color: "#A89C91" // Ivory 100
                 font.family: "JetBrainsMono Nerd Font"
                 font.pixelSize: 10
@@ -559,8 +588,7 @@ ShellRoot {
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
                   onClicked: {
-                    notepadInput.paste()
-                    notepadInput.forceActiveFocus()
+                    pasteProc.running = true
                   }
                 }
               }
@@ -589,9 +617,13 @@ ShellRoot {
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
                   onClicked: {
-                    notepadInput.selectAll()
-                    notepadInput.copy()
-                    notepadInput.deselect()
+                    if (notepadCardWrapper.imagePath !== "") {
+                      copyImageProc.running = true
+                    } else {
+                      notepadInput.selectAll()
+                      notepadInput.copy()
+                      notepadInput.deselect()
+                    }
                     notepadCardWrapper.copiedFeedback = true
                     copiedTimer.restart()
                     notepadInput.forceActiveFocus()
@@ -624,6 +656,7 @@ ShellRoot {
                   cursorShape: Qt.PointingHandCursor
                   onClicked: {
                     notepadInput.clear()
+                    notepadCardWrapper.imagePath = ""
                     notepadInput.forceActiveFocus()
                   }
                 }
@@ -665,6 +698,18 @@ ShellRoot {
             radius: 0
             clip: true
 
+            Image {
+              id: notepadImage
+              anchors.fill: parent
+              anchors.margins: 6
+              fillMode: Image.PreserveAspectFit
+              cache: false
+              visible: notepadCardWrapper.imagePath !== ""
+              source: notepadCardWrapper.imagePath !== ""
+                ? ("file://" + notepadCardWrapper.imagePath + "?r=" + notepadCardWrapper.imageRevision)
+                : ""
+            }
+
             Flickable {
               id: notepadFlick
               anchors.fill: parent
@@ -672,6 +717,7 @@ ShellRoot {
               contentWidth: width
               contentHeight: Math.max(height, notepadInput.implicitHeight)
               clip: true
+              visible: notepadCardWrapper.imagePath === ""
 
               TextEdit {
                 id: notepadInput
@@ -684,6 +730,13 @@ ShellRoot {
                 font.pixelSize: 12
                 wrapMode: TextEdit.Wrap
                 selectByMouse: true
+
+                Keys.onPressed: (event) => {
+                  if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_V) {
+                    event.accepted = true
+                    pasteProc.running = true
+                  }
+                }
 
                 Keys.onEscapePressed: {
                   shellRoot.notepadVisible = false
