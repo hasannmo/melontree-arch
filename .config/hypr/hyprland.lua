@@ -56,9 +56,45 @@ hl.layer_rule({
 })
 
 hl.layer_rule({
-    match = { namespace = "notifications" },
+    match = { namespace = "quickshell-notifications" },
     blur = true,
     ignore_alpha = 0.2,
+    no_anim = true,
+})
+
+hl.curve("notifEase", {
+    type = "bezier",
+    points = { {0.16, 1}, {0.3, 1} },
+})
+
+hl.animation({
+    leaf = "layersIn",
+    enabled = true,
+    speed = 4,
+    bezier = "notifEase",
+    style = "popin 90%",
+})
+
+hl.animation({
+    leaf = "layersOut",
+    enabled = true,
+    speed = 3,
+    bezier = "notifEase",
+    style = "popin 90%",
+})
+
+hl.animation({
+    leaf = "fadeLayersIn",
+    enabled = true,
+    speed = 3,
+    bezier = "notifEase",
+})
+
+hl.animation({
+    leaf = "fadeLayersOut",
+    enabled = true,
+    speed = 3,
+    bezier = "notifEase",
 })
 
 ---------------------
@@ -75,12 +111,12 @@ local menu        = "wofi --show drun"
 hl.on("hyprland.start", function()
 hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
 hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
-hl.exec_cmd("systemctl --user restart mako")
+-- hl.exec_cmd("systemctl --user restart mako") -- Replaced by Quickshell NotificationServer; mako config kept intact
 hl.exec_cmd("waybar")
 hl.exec_cmd("awww-daemon")
 hl.exec_cmd("nm-applet")
 hl.dispatch(hl.dsp.exec_cmd("wl-paste --watch cliphist store"))
-hl.exec_cmd("qs -c ~/.config/quickshell")
+hl.exec_cmd("QT_QPA_PLATFORMTHEME=gtk3 qs -c ~/.config/quickshell")
 -- Faster waybar/layer disappear animation
 hl.exec_cmd("hyprctl keyword animation 'layersOut,1,2,default,popin 90%'")
 end)
@@ -160,6 +196,7 @@ hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd("~/.config/hypr/scripts/toggle-fire
 hl.bind("SUPER + SHIFT + X", hl.dsp.exec_cmd(
     "hyprctl clients -j | jq -r '.[] | select(.workspace.id == (\"'$(hyprctl activeworkspace -j | jq -r .id)'\"|tonumber)) | .pid' | xargs -r kill -9"
 ))
+hl.bind("SUPER + SHIFT + RIGHT", hl.dsp.exec_cmd("hyprctl dispatch 'hl.dsp.window.move({ monitor = \"HDMI-A-1\" })'"))
 
 -- Focus movement
 hl.bind("SUPER + left",  hl.dsp.focus({ direction = "left" }))
@@ -229,6 +266,6 @@ end
     ---- WAYBAR TOGGLE ----
     -----------------------
     -- Kills waybar if it's running, otherwise starts it. One key, one shell check.
-    hl.bind("SUPER + W", hl.dsp.exec_cmd("pgrep -x waybar > /dev/null && killall waybar || waybar & disown"))
+    hl.bind("SUPER + W", hl.dsp.exec_cmd("pgrep -x waybar > /dev/null && ~/.config/waybar/close.sh || waybar & disown"))
 
     

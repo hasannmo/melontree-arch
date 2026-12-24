@@ -4,6 +4,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Mpris
+import Quickshell.Services.Notifications
+import Quickshell.Widgets
 
 ShellRoot {
   id: shellRoot
@@ -744,6 +746,518 @@ ShellRoot {
               }
             }
           }
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // NOTIFICATION DAEMON (replaces mako; Waybar style + right-to-left wipe)
+  // =========================================================================
+  NotificationServer {
+    id: notifServer
+    bodyMarkupSupported: true
+    actionsSupported: true
+    imageSupported: true
+    keepOnReload: true
+
+    onNotification: (notification) => {
+      notifWindow.pushNotification(notification)
+    }
+  }
+
+  ListModel {
+    id: notifGroupModel
+  }
+
+  PanelWindow {
+    id: notifWindow
+    WlrLayershell.namespace: "quickshell-notifications"
+    WlrLayershell.layer: WlrLayer.Overlay
+    exclusionMode: ExclusionMode.Normal
+
+    anchors {
+      top: true
+      right: true
+    }
+    margins {
+      top: 8
+      right: 8
+    }
+
+    readonly property int maxVisible: 5
+    readonly property int cardWidth: 340
+    readonly property int cardSpacing: 8
+    readonly property int totalCount: notifGroupModel.count
+    readonly property int hiddenCount: Math.max(0, totalCount - maxVisible)
+
+    property int nextGroupUid: 1
+    property var groupNotifs: ({})
+    property var closingUids: ({})
+
+    function pushNotification(notification) {
+      notification.tracked = true
+      const rawKey = notification.appName || notification.desktopEntry || ""
+      const key = rawKey !== "" ? rawKey : ("_anon_" + nextGroupUid)
+
+      // Group by appName into existing non-closing group
+      for (let i = 0; i < notifGroupModel.count; i++) {
+        const row = notifGroupModel.get(i)
+        if (row.groupKey === key && !closingUids[row.uid]) {
+          const uid = row.uid
+          const list = groupNotifs[uid] || []
+          list.push(notification)
+          groupNotifs[uid] = list
+
+          notifGroupModel.setProperty(i, "summary", notification.summary || "")
+          notifGroupModel.setProperty(i, "body", notification.body || "")
+          notifGroupModel.setProperty(i, "appIcon", notification.appIcon || "")
+          notifGroupModel.setProperty(i, "image", notification.image || "")
+          notifGroupModel.setProperty(i, "isCritical", notification.urgency === NotificationUrgency.Critical)
+          notifGroupModel.setProperty(i, "expireTimeout", notification.expireTimeout || 0)
+          notifGroupModel.setProperty(i, "count", list.length)
+          notifGroupModel.setProperty(i, "updateSeq", row.updateSeq + 1)
+          return
+        }
+      }
+
+      const uid = nextGroupUid++
+      groupNotifs[uid] = [notification]
+      notifGroupModel.append({
+        uid: uid,
+        groupKey: key,
+        summary: notification.summary || "",
+        body: notification.body || "",
+        appIcon: notification.appIcon || "",
+        image: notification.image || "",
+        isCritical: notification.urgency === NotificationUrgency.Critical,
+        expireTimeout: notification.expireTimeout || 0,
+        count: 1,
+        updateSeq: 0
+      })
+    }
+
+    function markClosing(uid) {
+      closingUids[uid] = true
+    }
+
+    function removeGroup(uid) {
+      const list = groupNotifs[uid] || []
+      for (let i = 0; i < list.length; i++) {
+        list[i].dismiss()
+      }
+      delete groupNotifs[uid]
+      delete closingUids[uid]
+
+      for (let i = 0; i < notifGroupModel.count; i++) {
+        if (notifGroupModel.get(i).uid === uid) {
+          notifGroupModel.remove(i)
+          break
+        }
+      }
+    }
+
+    function dismissAllGroups() {
+      for (let i = notifGroupModel.count - 1; i >= 0; i--) {
+        const uid = notifGroupModel.get(i).uid
+        const list = groupNotifs[uid] || []
+        for (let j = 0; j < list.length; j++) {
+          list[j].dismiss()
+        }
+      }
+      groupNotifs = ({})
+      closingUids = ({})
+      notifGroupModel.clear()
+    }
+
+    // Queue order: oldest group (index 0) stays at top, newer groups queue below
+    function slotY(modelIndex) {
+      let y = 0
+      for (let i = 0; i < modelIndex; i++) {
+        const item = notifRepeater.itemAt(i)
+        if (item) {
+          y += item.targetHeight + cardSpacing
+        }
+      }
+      return y
+    }
+
+    function totalStackHeight() {
+      let h = 0
+      const limit = Math.min(maxVisible, totalCount)
+      for (let i = 0; i < limit; i++) {
+        const item = notifRepeater.itemAt(i)
+        if (item) {
+          h += item.targetHeight + cardSpacing
+        }
+      }
+      if (hiddenCount > 0) {
+        h += morePill.height
+      } else if (h > 0) {
+        h -= cardSpacing
+      }
+      return Math.max(1, h)
+    }
+
+    color: "transparent"
+    // Fixed window height avoids Wayland buffer reallocation & blur flicker during bursts
+    implicitWidth: cardWidth
+    implicitHeight: 560
+    visible: totalCount > 0
+
+    mask: Region {
+      item: notifStack
+    }
+
+    Item {
+      id: notifStack
+      anchors.top: parent.top
+      anchors.right: parent.right
+      width: notifWindow.cardWidth
+      height: notifWindow.totalStackHeight()
+
+      Repeater {
+        id: notifRepeater
+        model: notifGroupModel
+
+        delegate: Item {
+          id: notifDelegate
+          required property int index
+          required property int uid
+          required property string groupKey
+          required property string summary
+          required property string body
+          required property string appIcon
+          required property string image
+          required property bool isCritical
+          required property int expireTimeout
+          required property int count
+          required property int updateSeq
+
+          readonly property bool inVisibleRange: index >= 0 && index < notifWindow.maxVisible
+          readonly property string resolvedAppIcon: {
+            const name = appIcon || ""
+            if (name === "") return ""
+            if (name.startsWith("/") || name.startsWith("file://")) return name
+            return Quickshell.iconPath(name, true)
+              || Quickshell.iconPath(name + "-symbolic", true)
+              || ""
+          }
+          readonly property bool hasImage: image !== ""
+          readonly property bool hasAppIcon: !hasImage && resolvedAppIcon !== ""
+          readonly property bool hasIcon: hasImage || hasAppIcon
+          readonly property real targetWidth: notifWindow.cardWidth
+          readonly property real targetHeight: Math.max(hasIcon ? 52 : 0, textCol.implicitHeight + 20)
+
+          property real revealWidth: 0
+          property real strokeOpacity: 0
+          property bool isClosing: false
+          property bool ready: false
+
+          width: notifWindow.cardWidth
+          height: targetHeight
+          x: 0
+          y: notifWindow.slotY(index)
+          visible: inVisibleRange
+
+          Behavior on y {
+            enabled: notifDelegate.ready
+            NumberAnimation {
+              duration: 280
+              easing.type: Easing.BezierSpline
+              easing.bezierCurve: [0.16, 1.0, 0.3, 1.0, 1.0, 1.0]
+            }
+          }
+
+          onUpdateSeqChanged: {
+            if (updateSeq > 0 && !isClosing) {
+              expireTimer.restart()
+              pulseStrokeAnim.restart()
+            }
+          }
+
+          function startClose() {
+            if (isClosing) return
+            isClosing = true
+            notifWindow.markClosing(uid)
+            openGroup.stop()
+            pulseStrokeAnim.stop()
+            closeGroup.start()
+          }
+
+          Timer {
+            id: expireTimer
+            interval: (notifDelegate.expireTimeout > 0)
+              ? notifDelegate.expireTimeout
+              : 3000
+            running: true
+            repeat: false
+            onTriggered: notifDelegate.startClose()
+          }
+
+          ParallelAnimation {
+            id: openGroup
+            NumberAnimation {
+              target: notifDelegate
+              property: "revealWidth"
+              from: 0
+              to: notifDelegate.targetWidth
+              duration: 500
+              easing.type: Easing.BezierSpline
+              easing.bezierCurve: [0.16, 1.0, 0.3, 1.0, 1.0, 1.0]
+            }
+            SequentialAnimation {
+              PropertyAction { target: notifDelegate; property: "strokeOpacity"; value: 1.0 }
+              PauseAnimation { duration: 220 }
+              NumberAnimation {
+                target: notifDelegate
+                property: "strokeOpacity"
+                to: 0.0
+                duration: 280
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: [0.16, 1.0, 0.3, 1.0, 1.0, 1.0]
+              }
+            }
+          }
+
+          SequentialAnimation {
+            id: pulseStrokeAnim
+            NumberAnimation {
+              target: notifDelegate
+              property: "strokeOpacity"
+              to: 1.0
+              duration: 100
+              easing.type: Easing.BezierSpline
+              easing.bezierCurve: [0.16, 1.0, 0.3, 1.0, 1.0, 1.0]
+            }
+            PauseAnimation { duration: 120 }
+            NumberAnimation {
+              target: notifDelegate
+              property: "strokeOpacity"
+              to: 0.0
+              duration: 220
+              easing.type: Easing.BezierSpline
+              easing.bezierCurve: [0.16, 1.0, 0.3, 1.0, 1.0, 1.0]
+            }
+          }
+
+          ParallelAnimation {
+            id: closeGroup
+            NumberAnimation {
+              target: notifDelegate
+              property: "revealWidth"
+              to: 0
+              duration: 400
+              easing.type: Easing.BezierSpline
+              easing.bezierCurve: [0.16, 1.0, 0.3, 1.0, 1.0, 1.0]
+            }
+            SequentialAnimation {
+              NumberAnimation {
+                target: notifDelegate
+                property: "strokeOpacity"
+                to: 1.0
+                duration: 100
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: [0.16, 1.0, 0.3, 1.0, 1.0, 1.0]
+              }
+              PauseAnimation { duration: 140 }
+              NumberAnimation {
+                target: notifDelegate
+                property: "strokeOpacity"
+                to: 0.0
+                duration: 160
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: [0.16, 1.0, 0.3, 1.0, 1.0, 1.0]
+              }
+            }
+            onStopped: {
+              if (notifDelegate.isClosing) {
+                notifWindow.removeGroup(notifDelegate.uid)
+              }
+            }
+          }
+
+          Component.onCompleted: {
+            Qt.callLater(() => { notifDelegate.ready = true })
+            openGroup.start()
+          }
+
+          // Clipped wipe container pinned to the right anchor
+          Item {
+            id: clipBox
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: notifDelegate.targetHeight
+            width: notifDelegate.revealWidth
+            clip: true
+
+            // Stationary content card anchored to the right so text reveals spatially
+            Rectangle {
+              id: notifCard
+              anchors.right: parent.right
+              anchors.top: parent.top
+              width: notifDelegate.targetWidth
+              height: notifDelegate.targetHeight
+              radius: 0
+              color: notifDelegate.isCritical ? "#CC245178" : "#80000000"
+
+              Image {
+                id: notifImageIcon
+                anchors.left: parent.left
+                anchors.leftMargin: 15
+                anchors.verticalCenter: parent.verticalCenter
+                width: 32
+                height: 32
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                visible: notifDelegate.hasImage
+                source: notifDelegate.hasImage ? notifDelegate.image : ""
+              }
+
+              IconImage {
+                id: notifThemeIcon
+                anchors.left: parent.left
+                anchors.leftMargin: 15
+                anchors.verticalCenter: parent.verticalCenter
+                implicitSize: 32
+                visible: notifDelegate.hasAppIcon
+                source: notifDelegate.resolvedAppIcon
+              }
+
+              Column {
+                id: textCol
+                anchors.left: parent.left
+                anchors.leftMargin: notifDelegate.hasIcon ? 59 : 15
+                anchors.right: parent.right
+                anchors.rightMargin: 15
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
+
+                Text {
+                  width: parent.width - (countBadge.visible ? (countBadge.width + 8) : 0)
+                  text: notifDelegate.summary
+                  visible: text !== ""
+                  color: "#FFFFFF"
+                  font.family: "Barlow Condensed"
+                  font.weight: Font.Bold
+                  font.pixelSize: 14
+                  maximumLineCount: 1
+                  elide: Text.ElideRight
+                }
+
+                Text {
+                  width: parent.width
+                  text: notifDelegate.body.replace(/\r?\n/g, " ")
+                  visible: text !== ""
+                  color: "#FFFFFF"
+                  font.family: "Barlow Condensed"
+                  font.weight: Font.Medium
+                  font.pixelSize: 14
+                  maximumLineCount: 1
+                  elide: Text.ElideRight
+                }
+              }
+
+              // Compact group count badge (Style 1)
+              Rectangle {
+                id: countBadge
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: 10
+                anchors.rightMargin: 15
+                width: badgeText.implicitWidth + 10
+                height: 18
+                radius: 0
+                color: "#245178"
+                visible: notifDelegate.count > 1
+
+                Text {
+                  id: badgeText
+                  anchors.centerIn: parent
+                  text: "(" + notifDelegate.count + ")"
+                  color: "#FFFFFF"
+                  font.family: "Barlow Condensed"
+                  font.weight: Font.Bold
+                  font.pixelSize: 12
+                }
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                onClicked: (mouse) => {
+                  notifDelegate.startClose()
+                }
+              }
+            }
+
+            // 1px white leading edge stroke (bezier fade in/out)
+            Rectangle {
+              anchors.left: parent.left
+              anchors.top: parent.top
+              anchors.bottom: parent.bottom
+              width: 1
+              color: "#FFFFFF"
+              opacity: notifDelegate.strokeOpacity
+              visible: opacity > 0.01
+            }
+
+            // 1px white anchor edge stroke (bezier fade in/out)
+            Rectangle {
+              anchors.right: parent.right
+              anchors.top: parent.top
+              anchors.bottom: parent.bottom
+              width: 1
+              color: "#FFFFFF"
+              opacity: notifDelegate.strokeOpacity
+              visible: opacity > 0.01
+            }
+          }
+        }
+      }
+
+      // Mako-style "(N more)" overflow indicator below the 5th visible group
+      Rectangle {
+        id: morePill
+        anchors.right: parent.right
+        y: {
+          let h = 0
+          const limit = Math.min(notifWindow.maxVisible, notifWindow.totalCount)
+          for (let i = 0; i < limit; i++) {
+            const item = notifRepeater.itemAt(i)
+            if (item) {
+              h += item.targetHeight + notifWindow.cardSpacing
+            }
+          }
+          return h
+        }
+        width: moreLabel.implicitWidth + 30
+        height: moreLabel.implicitHeight + 12
+        radius: 0
+        color: "#80000000"
+        visible: notifWindow.hiddenCount > 0
+
+        Behavior on y {
+          NumberAnimation {
+            duration: 280
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: [0.16, 1.0, 0.3, 1.0, 1.0, 1.0]
+          }
+        }
+
+        Text {
+          id: moreLabel
+          anchors.centerIn: parent
+          text: "(" + notifWindow.hiddenCount + " more)"
+          color: "#FFFFFF"
+          font.family: "Barlow Condensed"
+          font.weight: Font.Medium
+          font.pixelSize: 14
+        }
+
+        MouseArea {
+          anchors.fill: parent
+          onClicked: notifWindow.dismissAllGroups()
         }
       }
     }

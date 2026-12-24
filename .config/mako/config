@@ -3,18 +3,17 @@ layer=overlay
 anchor=top-right
 margin=8,8,8,8
 padding=10,15
-border-size=1
+font=Barlow Condensed, Medium 14px
+border-size=0
 border-radius=0
-background-color=#1B1A18d8
-text-color=#C8BFB5
-border-color=#9E433Bee
+background-color=#00000080
+text-color=#FFFFFF
 default-timeout=3000
 
 [urgency=low]
-background-color=#1B1A18a6
-border-color=#3F6265aa
+background-color=#00000080
+text-color=#FFFFFF
 
 [urgency=high]
-background-color=#3B3731d8
-text-color=#E98570
-border-color=#E98570ee
+background-color=#245178cc
+text-color=#FFFFFF
