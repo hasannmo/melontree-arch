@@ -1,3 +1,5 @@
+@import url("state.css");
+
 * {
     border: none;
     border-radius: 0;
@@ -33,11 +35,10 @@ window#waybar > box {
     border: none;
     border-radius: 0;
     margin: 3px 3px;
-    transition: all 300ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 #workspaces button.active {
-    background-color: #245178;
+    background-color: transparent;
     color: #FFFFFF;
     border: none;
 }
@@ -66,11 +67,6 @@ window#waybar > box {
     background-color: rgba(0, 0, 0, 0.5);
     border: none;
     border-radius: 0;
-    transition: all 300ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-#clock {
-    min-width: 124px;
 }
 
 #clock:hover,
@@ -107,4 +103,66 @@ window#waybar > box {
     0% { opacity: 1; }
     50% { opacity: 0.5; }
     100% { opacity: 1; }
+}
+/* ---- open/close animation: pill expands from center, 1px white side strokes only while animating ---- */
+@keyframes pill-open {
+    0%   { background-image: linear-gradient(to right, #FFFFFF 1px, transparent 1px, transparent calc(100% - 1px), #FFFFFF calc(100% - 1px)), linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5));
+           background-size: 0% 100%, 0% 100%; color: transparent; }
+    60%  { color: transparent; }
+    90%  { background-image: linear-gradient(to right, #FFFFFF 1px, transparent 1px, transparent calc(100% - 1px), #FFFFFF calc(100% - 1px)), linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5)); }
+    100% { background-image: linear-gradient(to right, transparent, transparent), linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5));
+           background-size: 100% 100%, 100% 100%; color: #FFFFFF; }
+}
+
+@keyframes pill-open-active {
+    0%   { background-image: linear-gradient(to right, #FFFFFF 1px, transparent 1px, transparent calc(100% - 1px), #FFFFFF calc(100% - 1px)), linear-gradient(#245178, #245178);
+           background-size: 0% 100%, 0% 100%; color: transparent; }
+    60%  { color: transparent; }
+    90%  { background-image: linear-gradient(to right, #FFFFFF 1px, transparent 1px, transparent calc(100% - 1px), #FFFFFF calc(100% - 1px)), linear-gradient(#245178, #245178); }
+    100% { background-image: linear-gradient(to right, transparent, transparent), linear-gradient(#245178, #245178);
+           background-size: 100% 100%, 100% 100%; color: #FFFFFF; }
+}
+
+@keyframes pill-close {
+    0%   { background-image: linear-gradient(to right, #FFFFFF 1px, transparent 1px, transparent calc(100% - 1px), #FFFFFF calc(100% - 1px)), linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5));
+           background-size: 100% 100%, 100% 100%; color: #FFFFFF; }
+    40%  { color: transparent; }
+    100% { background-image: linear-gradient(to right, #FFFFFF 1px, transparent 1px, transparent calc(100% - 1px), #FFFFFF calc(100% - 1px)), linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5));
+           background-size: 0% 100%, 0% 100%; color: transparent; }
+}
+
+@keyframes pill-close-active {
+    0%   { background-image: linear-gradient(to right, #FFFFFF 1px, transparent 1px, transparent calc(100% - 1px), #FFFFFF calc(100% - 1px)), linear-gradient(#245178, #245178);
+           background-size: 100% 100%, 100% 100%; color: #FFFFFF; }
+    40%  { color: transparent; }
+    100% { background-image: linear-gradient(to right, #FFFFFF 1px, transparent 1px, transparent calc(100% - 1px), #FFFFFF calc(100% - 1px)), linear-gradient(#245178, #245178);
+           background-size: 0% 100%, 0% 100%; color: transparent; }
+}
+
+#workspaces button {
+    background-color: transparent;
+    background-image: linear-gradient(to right, transparent, transparent), linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5));
+    background-repeat: no-repeat;
+    background-position: center, center;
+    background-size: 100% 100%, 100% 100%;
+    animation: pill-open 600ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+#clock, #cpu, #memory, #temperature, #pulseaudio, #bluetooth, #network, #battery {
+    background-color: transparent;
+    background-image: linear-gradient(to right, transparent, transparent), linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5));
+    background-repeat: no-repeat;
+    background-position: center, center;
+    background-size: 100% 100%, 100% 100%;
+    animation: pill-open 600ms cubic-bezier(0.16, 1, 0.3, 1) 150ms 1 backwards;
+}
+
+#workspaces button.active {
+    background-image: linear-gradient(to right, transparent, transparent), linear-gradient(#245178, #245178);
+    animation: pill-open-active 600ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+#workspaces button:hover,
+#clock:hover, #cpu:hover, #memory:hover, #temperature:hover, #pulseaudio:hover, #bluetooth:hover, #network:hover, #battery:hover {
+    background-image: linear-gradient(to right, transparent, transparent), linear-gradient(#245178, #245178);
 }
