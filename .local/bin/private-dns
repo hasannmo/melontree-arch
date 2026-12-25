@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# ~/.local/bin/private-dns
+# Manage system-wide Private DNS (DNS-over-TLS via systemd-resolved).
+
+set -euo pipefail
+
+CONF_DIR="/etc/systemd/resolved.conf.d"
+CONF_FILE="$CONF_DIR/99-private-dns.conf"
+STUB_RESOLV="/run/systemd/resolve/stub-resolv.conf"
+RESOLV_CONF="/etc/resolv.conf"
+STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/private-dns"
+PRESET_FILE="$STATE_DIR/preset"
+
+ADGUARD_DNS="94.140.14.14#dns.adguard-dns.com 94.140.15.15#dns.adguard-dns.com"
+QUAD9_DNS="9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net"
+
+usage() {
+    cat <<'HELP'
+Usage: private-dns <command|flag>
+
+Manage system-wide Private DNS (DNS-over-TLS).
+
+Commands / Flags:
+  on, --on               Turn on Private DNS (uses last selected preset, default: adguard)
+  off, --off             Turn off Private DNS and restore NetworkManager DNS
+  adguard, --adguard     Select AdGuard DNS-over-TLS preset and turn on
+                           94.140.14.14#dns.adguard-dns.com
+                           94.140.15.15#dns.adguard-dns.com
+  quad9, --quad9         Select Quad9 DNS-over-TLS preset and turn on
+                           9.9.9.9#dns.quad9.net
+                           149.112.112.112#dns.quad9.net
+  status, --status       Show current Private DNS status and active preset
+  help, --help, -h       Show this help message
+HELP
+}
+
+get_saved_preset() {
+    if [[ -f "$PRESET_FILE" ]]; then
+        local p
+        p="$(<"$PRESET_FILE")"
+        if [[ "$p" == "adguard" || "$p" == "quad9" ]]; then
+            echo "$p"
+            return
+        fi
+    fi
+    echo "adguard"
+}
+
+save_preset() {
+    mkdir -p "$STATE_DIR"
+    printf '%s\n' "$1" > "$PRESET_FILE"
+}
+
+preset_servers() {
+    case "$1" in
+        adguard) echo "$ADGUARD_DNS" ;;
+        quad9)   echo "$QUAD9_DNS" ;;
+        *)
+            echo "Unknown preset: $1" >&2
+            exit 1
+            ;;
+    esac
+}
+
+enable_dns() {
+    local preset="${1:-$(get_saved_preset)}"
+    local servers
+    servers="$(preset_servers "$preset")"
+    save_preset "$preset"
+
+    echo "Enabling Private DNS ($preset)..."
+    sudo mkdir -p "$CONF_DIR"
+    sudo tee "$CONF_FILE" > /dev/null <<CONF
+[Resolve]
+DNS=$servers
+FallbackDNS=
+Domains=~.
+DNSOverTLS=yes
+CONF
+
+    sudo systemctl enable --now systemd-resolved
+    if [[ ! -L "$RESOLV_CONF" || "$(readlink -f "$RESOLV_CONF")" != "$STUB_RESOLV" ]]; then
+        sudo ln -sf "$STUB_RESOLV" "$RESOLV_CONF"
+    fi
+    sudo systemctl restart systemd-resolved
+    sudo systemctl reload NetworkManager 2>/dev/null || sudo systemctl restart NetworkManager
+    echo "Private DNS is ON ($preset: $servers)"
+}
+
+disable_dns() {
+    echo "Disabling Private DNS..."
+    sudo rm -f "$CONF_FILE"
+    if systemctl is-active --quiet systemd-resolved; then
+        sudo systemctl disable --now systemd-resolved
+    else
+        sudo systemctl disable systemd-resolved 2>/dev/null || true
+    fi
+    if [[ -L "$RESOLV_CONF" ]]; then
+        sudo rm -f "$RESOLV_CONF"
+    fi
+    sudo systemctl restart NetworkManager
+    echo "Private DNS is OFF (restored NetworkManager DNS)"
+}
+
+show_status() {
+    local preset
+    preset="$(get_saved_preset)"
+    if systemctl is-active --quiet systemd-resolved && [[ -f "$CONF_FILE" ]]; then
+        echo "State:  ON"
+        echo "Preset: $preset"
+        grep -E '^(DNS|DNSOverTLS)=' "$CONF_FILE" || true
+    else
+        echo "State:  OFF"
+        echo "Saved preset: $preset"
+    fi
+}
+
+case "${1:-help}" in
+    on|--on|-on)
+        enable_dns "$(get_saved_preset)"
+        ;;
+    off|--off|-off)
+        disable_dns
+        ;;
+    adguard|--adguard|-adguard)
+        enable_dns "adguard"
+        ;;
+    quad9|--quad9|-quad9)
+        enable_dns "quad9"
+        ;;
+    status|--status|-status|-s)
+        show_status
+        ;;
+    help|--help|-help|-h)
+        usage
+        ;;
+    *)
+        echo "Unknown option: $1" >&2
+        usage >&2
+        exit 1
+        ;;
+esac

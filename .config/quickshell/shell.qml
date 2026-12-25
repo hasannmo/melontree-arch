@@ -795,7 +795,53 @@ ShellRoot {
     property var groupNotifs: ({})
     property var closingUids: ({})
 
+    function handleExternalClose(uid, notification) {
+      const list = groupNotifs[uid]
+      if (!list) return
+      const remaining = []
+      for (let i = 0; i < list.length; i++) {
+        if (list[i] !== notification) {
+          remaining.push(list[i])
+        }
+      }
+      if (remaining.length === 0) {
+        if (!closingUids[uid]) {
+          // Dismissed externally (e.g. Waydroid): animate or remove immediately
+          let removedViaDelegate = false
+          for (let i = 0; i < notifGroupModel.count; i++) {
+            if (notifGroupModel.get(i).uid === uid) {
+              const item = notifRepeater.itemAt(i)
+              if (item && item.visible) {
+                item.startClose()
+                removedViaDelegate = true
+              }
+              break
+            }
+          }
+          if (!removedViaDelegate) {
+            removeGroup(uid)
+          }
+        }
+      } else {
+        groupNotifs[uid] = remaining
+        for (let i = 0; i < notifGroupModel.count; i++) {
+          if (notifGroupModel.get(i).uid === uid) {
+            notifGroupModel.setProperty(i, "count", remaining.length)
+            break
+          }
+        }
+      }
+    }
+
     function pushNotification(notification) {
+      const sum = notification.summary || ""
+      const bod = notification.body || ""
+      const img = notification.image || ""
+      const aic = notification.appIcon || ""
+      if (sum === "" && bod === "" && img === "" && aic === "") {
+        return
+      }
+
       notification.tracked = true
       const rawKey = notification.appName || notification.desktopEntry || ""
       const key = rawKey !== "" ? rawKey : ("_anon_" + nextGroupUid)
@@ -809,10 +855,16 @@ ShellRoot {
           list.push(notification)
           groupNotifs[uid] = list
 
-          notifGroupModel.setProperty(i, "summary", notification.summary || "")
-          notifGroupModel.setProperty(i, "body", notification.body || "")
-          notifGroupModel.setProperty(i, "appIcon", notification.appIcon || "")
-          notifGroupModel.setProperty(i, "image", notification.image || "")
+          try {
+            notification.closed.connect(() => {
+              notifWindow.handleExternalClose(uid, notification)
+            })
+          } catch (_) {}
+
+          notifGroupModel.setProperty(i, "summary", sum)
+          notifGroupModel.setProperty(i, "body", bod)
+          notifGroupModel.setProperty(i, "appIcon", aic)
+          notifGroupModel.setProperty(i, "image", img)
           notifGroupModel.setProperty(i, "isCritical", notification.urgency === NotificationUrgency.Critical)
           notifGroupModel.setProperty(i, "expireTimeout", notification.expireTimeout || 0)
           notifGroupModel.setProperty(i, "count", list.length)
@@ -823,13 +875,19 @@ ShellRoot {
 
       const uid = nextGroupUid++
       groupNotifs[uid] = [notification]
+      try {
+        notification.closed.connect(() => {
+          notifWindow.handleExternalClose(uid, notification)
+        })
+      } catch (_) {}
+
       notifGroupModel.append({
         uid: uid,
         groupKey: key,
-        summary: notification.summary || "",
-        body: notification.body || "",
-        appIcon: notification.appIcon || "",
-        image: notification.image || "",
+        summary: sum,
+        body: bod,
+        appIcon: aic,
+        image: img,
         isCritical: notification.urgency === NotificationUrgency.Critical,
         expireTimeout: notification.expireTimeout || 0,
         count: 1,
@@ -844,7 +902,10 @@ ShellRoot {
     function removeGroup(uid) {
       const list = groupNotifs[uid] || []
       for (let i = 0; i < list.length; i++) {
-        list[i].dismiss()
+        const n = list[i]
+        if (n && typeof n.dismiss === "function") {
+          try { n.dismiss() } catch (_) {}
+        }
       }
       delete groupNotifs[uid]
       delete closingUids[uid]
@@ -862,7 +923,10 @@ ShellRoot {
         const uid = notifGroupModel.get(i).uid
         const list = groupNotifs[uid] || []
         for (let j = 0; j < list.length; j++) {
-          list[j].dismiss()
+          const n = list[j]
+          if (n && typeof n.dismiss === "function") {
+            try { n.dismiss() } catch (_) {}
+          }
         }
       }
       groupNotifs = ({})
@@ -935,15 +999,22 @@ ShellRoot {
           required property int updateSeq
 
           readonly property bool inVisibleRange: index >= 0 && index < notifWindow.maxVisible
+          readonly property string fileIconUrl: {
+            if (image !== "") return image
+            const name = appIcon || ""
+            if (name.startsWith("file://")) return name
+            if (name.startsWith("/")) return "file://" + name
+            return ""
+          }
           readonly property string resolvedAppIcon: {
+            if (fileIconUrl !== "") return ""
             const name = appIcon || ""
             if (name === "") return ""
-            if (name.startsWith("/") || name.startsWith("file://")) return name
             return Quickshell.iconPath(name, true)
               || Quickshell.iconPath(name + "-symbolic", true)
               || ""
           }
-          readonly property bool hasImage: image !== ""
+          readonly property bool hasImage: fileIconUrl !== ""
           readonly property bool hasAppIcon: !hasImage && resolvedAppIcon !== ""
           readonly property bool hasIcon: hasImage || hasAppIcon
           readonly property real targetWidth: notifWindow.cardWidth
@@ -1111,7 +1182,7 @@ ShellRoot {
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 visible: notifDelegate.hasImage
-                source: notifDelegate.hasImage ? notifDelegate.image : ""
+                source: notifDelegate.fileIconUrl
               }
 
               IconImage {
